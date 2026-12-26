@@ -1,0 +1,6 @@
+{
+  "name": "Melde's Experiment 3D Lab",
+  "description": "Interactive 3D university physics simulation of Melde's Experiment with a fixed 60 Hz electrically maintained tuning fork, vertical transverse wall-mounted setup, horizontal longitudinal mode, standing waves, and a 3D meter scale.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
