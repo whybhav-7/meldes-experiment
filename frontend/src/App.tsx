@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HudOverlay } from './components/HudOverlay';
+import { checkBackendHealth, requestAutoTune } from './config/api';
 import {
   CameraPresetId,
   DEFAULT_PARAMS,
@@ -33,7 +34,12 @@ export default function App() {
     });
     controllerRef.current = controller;
 
+    // Quietly ping backend health endpoint (also wakes Render free-tier services)
+    const ac = new AbortController();
+    void checkBackendHealth(ac.signal);
+
     return () => {
+      ac.abort();
       controller.dispose();
       controllerRef.current = null;
     };
@@ -105,15 +111,34 @@ export default function App() {
     controllerRef.current?.setCameraPreset(preset);
   }, []);
 
+  const paramsRef = useRef<MeldeParams>(params);
+  paramsRef.current = params;
+
   const handleAutoTune = useCallback((targetLoops?: number) => {
-    setParams((p) => {
-      const sol = solveResonance(p, targetLoops);
-      return {
-        ...p,
-        powerOn: true,
-        lengthMeters: sol.lengthMeters,
-        massGrams: sol.massGrams,
-      };
+    const snapshot = paramsRef.current;
+    // Apply instant local resonance solution so the 3D string snaps without latency
+    const localSol = solveResonance(snapshot, targetLoops);
+    setParams((p) => ({
+      ...p,
+      powerOn: true,
+      lengthMeters: localSol.lengthMeters,
+      massGrams: localSol.massGrams,
+    }));
+
+    // Verify with the backend solver API when connected
+    void requestAutoTune(snapshot, targetLoops).then((remote) => {
+      if (!remote) return;
+      setParams((p) => {
+        if (p.mode !== snapshot.mode || p.materialId !== snapshot.materialId) {
+          return p;
+        }
+        return {
+          ...p,
+          powerOn: true,
+          lengthMeters: remote.solution.lengthMeters,
+          massGrams: remote.solution.massGrams,
+        };
+      });
     });
   }, []);
 
