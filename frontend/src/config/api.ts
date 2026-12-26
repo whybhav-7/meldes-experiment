@@ -17,6 +17,7 @@ export interface AutoTuneResponse {
   solution: {
     lengthMeters: number;
     massGrams: number;
+    frequencyHz?: number;
     loops: number;
   };
 }
@@ -57,6 +58,7 @@ export async function requestAutoTune(
         mode: params.mode,
         lengthMeters: params.lengthMeters,
         massGrams: params.massGrams,
+        frequencyHz: params.frequencyHz,
         materialId: params.materialId,
         supplyVoltage: params.supplyVoltage,
         ...(targetLoops !== undefined ? { targetLoops } : {}),

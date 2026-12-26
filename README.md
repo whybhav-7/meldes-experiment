@@ -37,9 +37,9 @@ server.ts        Local full-stack wrapper for the workspace preview (port 3000)
 ## API Endpoints
 
 - `GET /api/health` — service health check
-- `GET /api/config` — fixed fork frequency (`60 Hz`), parameter bounds, and thread materials
+- `GET /api/config` — experiment aim, variable fork frequency bounds (`30–180 Hz`, default `60 Hz`), loop bounds (`1–10`), parameter limits, and thread materials
 - `POST /api/calculate` — validates parameters and returns standing-wave metrics and slotted weight discs
-- `POST /api/auto-tune` — computes the resonant length and hanging mass for the nearest or target loop count
+- `POST /api/auto-tune` — computes the resonant length, hanging mass, and (if needed) fork frequency for the nearest or target loop count (`1–10`)
 
 ## Local Development (Two Terminals)
 

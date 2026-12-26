@@ -14,10 +14,18 @@ export interface ThreadMaterial {
 export const GRAVITY = 9.81; // m/s²
 
 /**
- * Natural frequency of the electrically maintained steel tuning fork.
- * Kept strictly fixed (not variable) to mirror a real physical tuning fork.
+ * Variable frequency range for the electrically maintained tuning fork (default 60 Hz).
+ * Covers standard laboratory tuning forks and allows achieving 1–10 loops across all threads.
  */
-export const FIXED_FORK_HZ = 60;
+export const DEFAULT_FORK_HZ = 60;
+export const MIN_FORK_HZ = 30;
+export const MAX_FORK_HZ = 180;
+
+export const MIN_LOOPS = 1;
+export const MAX_LOOPS = 10;
+
+export const EXPERIMENT_AIM =
+  'To determine the frequency of an electrically maintained tuning fork using transverse and longitudinal standing waves.';
 
 export const MIN_LENGTH_M = 0.5;
 export const MAX_LENGTH_M = 1.5;
@@ -60,6 +68,7 @@ export interface MeldeParams {
   mode: MeldeMode;
   lengthMeters: number;
   massGrams: number;
+  frequencyHz: number;
   materialId: ThreadMaterialId;
   supplyVoltage: number; // 2V to 12V selector on battery eliminator
 }
@@ -88,6 +97,11 @@ export interface SlottedWeightDisc {
   radiusM: number;
 }
 
+export function clampFrequencyHz(freq: number): number {
+  if (!Number.isFinite(freq)) return DEFAULT_FORK_HZ;
+  return Math.max(MIN_FORK_HZ, Math.min(MAX_FORK_HZ, freq));
+}
+
 export function computeTensionN(massGrams: number): number {
   const clampedG = Math.max(MIN_MASS_G, Math.min(MAX_MASS_G, massGrams));
   return (clampedG / 1000) * GRAVITY;
@@ -95,6 +109,7 @@ export function computeTensionN(massGrams: number): number {
 
 export function computeMeldeMetrics(params: MeldeParams): MeldeMetrics {
   const material = THREAD_MATERIALS[params.materialId];
+  const frequencyHz = clampFrequencyHz(params.frequencyHz);
   const tensionN = computeTensionN(params.massGrams);
   const linearDensity = material.linearDensityKgPerM;
   const waveSpeedMs = Math.sqrt(tensionN / linearDensity);
@@ -102,14 +117,14 @@ export function computeMeldeMetrics(params: MeldeParams): MeldeMetrics {
   // Transverse:   f = (p / (2 * L)) * sqrt(T / μ)  =>  p = (2 * L * f) / v
   // Longitudinal: f = (p / L) * sqrt(T / μ)        =>  p = (L * f) / v
   const modeFactor = params.mode === 'transverse' ? 2 : 1;
-  const exactLoops = (modeFactor * params.lengthMeters * FIXED_FORK_HZ) / waveSpeedMs;
+  const exactLoops = (modeFactor * params.lengthMeters * frequencyHz) / waveSpeedMs;
   const nearestLoops = Math.max(1, Math.round(exactLoops));
   const detuning = Math.abs(exactLoops - nearestLoops);
 
   const isResonance = detuning <= RESONANCE_TOLERANCE;
   const resonanceGain = Math.exp(-Math.pow(detuning / 0.145, 2));
 
-  const effectiveP = isResonance ? nearestLoops : Math.max(1, nearestLoops);
+  const effectiveP = Math.max(1, nearestLoops);
   const loopLengthCm = (params.lengthMeters * 100) / effectiveP;
   const wavelengthCm = 2 * loopLengthCm;
 
@@ -124,7 +139,7 @@ export function computeMeldeMetrics(params: MeldeParams): MeldeMetrics {
   }
 
   return {
-    frequencyHz: FIXED_FORK_HZ,
+    frequencyHz,
     tensionN,
     linearDensity,
     waveSpeedMs,
@@ -186,59 +201,85 @@ export function evaluateWaveSample(
 }
 
 /**
- * Finds the exact vibrating length L (in meters) or hanging mass M (in grams)
- * to achieve clean resonance with a target integer number of loops `p`.
- * Prefers adjusting L within [MIN_LENGTH_M, MAX_LENGTH_M]; if out of bounds,
- * solves for M within [MIN_MASS_G, MAX_MASS_G] at a sensible length.
+ * Finds exact vibrating length L, hanging mass M, and (when needed for extreme
+ * loop counts such as 7–10 loops) adjusted fork frequency f to achieve clean
+ * resonance with a target integer number of loops `p` in [1, 10].
  */
 export function solveResonance(
   params: MeldeParams,
   targetLoops?: number
-): { lengthMeters: number; massGrams: number; loops: number } {
+): { lengthMeters: number; massGrams: number; frequencyHz: number; loops: number } {
   const material = THREAD_MATERIALS[params.materialId];
   const modeFactor = params.mode === 'transverse' ? 2 : 1;
-  const current = computeMeldeMetrics(params);
-  const desiredP = Math.max(1, Math.min(6, targetLoops ?? current.nearestLoops));
+  const freq = clampFrequencyHz(params.frequencyHz);
+  const current = computeMeldeMetrics({ ...params, frequencyHz: freq });
+  const desiredP = Math.max(MIN_LOOPS, Math.min(MAX_LOOPS, targetLoops ?? current.nearestLoops));
 
-  // Try keeping mass fixed and solving for length L:
-  // L = (p * sqrt(T / μ)) / (modeFactor * f)
-  const solvedL = (desiredP * current.waveSpeedMs) / (modeFactor * FIXED_FORK_HZ);
+  // 1. Prefer keeping mass & frequency fixed and solving for length L:
+  //    L = (p * sqrt(T / μ)) / (modeFactor * f)
+  const solvedL = (desiredP * current.waveSpeedMs) / (modeFactor * freq);
   if (solvedL >= MIN_LENGTH_M && solvedL <= MAX_LENGTH_M) {
     return {
       lengthMeters: Math.round(solvedL * 1000) / 1000,
       massGrams: params.massGrams,
+      frequencyHz: freq,
       loops: desiredP,
     };
   }
 
-  // Otherwise try keeping current length fixed and solving for mass M:
-  // T = μ * (modeFactor * f * L / p)^2
-  const requiredV = (modeFactor * FIXED_FORK_HZ * params.lengthMeters) / desiredP;
+  // 2. Otherwise keep frequency fixed, solve for integer hanging mass M near current L,
+  //    and fine-tune L to absorb 1 g rounding cleanly.
+  const requiredV = (modeFactor * freq * params.lengthMeters) / desiredP;
   const solvedMassG = (material.linearDensityKgPerM * requiredV * requiredV * 1000) / GRAVITY;
   if (solvedMassG >= MIN_MASS_G && solvedMassG <= MAX_MASS_G) {
+    const snappedMass = Math.round(solvedMassG);
+    const roundedV = Math.sqrt(((snappedMass / 1000) * GRAVITY) / material.linearDensityKgPerM);
+    const refinedL = (desiredP * roundedV) / (modeFactor * freq);
+    if (refinedL >= MIN_LENGTH_M && refinedL <= MAX_LENGTH_M) {
+      return {
+        lengthMeters: Math.round(refinedL * 1000) / 1000,
+        massGrams: snappedMass,
+        frequencyHz: freq,
+        loops: desiredP,
+      };
+    }
+  }
+
+  // 3. Try a comfortable bench length for this loop count at current frequency
+  const bestL = desiredP <= 2 ? 1.2 : desiredP >= 7 ? 1.38 : 1.05;
+  const reqV2 = (modeFactor * freq * bestL) / desiredP;
+  const rawMass2 = (material.linearDensityKgPerM * reqV2 * reqV2 * 1000) / GRAVITY;
+  if (rawMass2 >= MIN_MASS_G && rawMass2 <= MAX_MASS_G) {
+    const snappedMass = Math.round(rawMass2);
+    const v2 = Math.sqrt(((snappedMass / 1000) * GRAVITY) / material.linearDensityKgPerM);
+    const refinedL = Math.max(
+      MIN_LENGTH_M,
+      Math.min(MAX_LENGTH_M, (desiredP * v2) / (modeFactor * freq))
+    );
     return {
-      lengthMeters: params.lengthMeters,
-      massGrams: Math.round(solvedMassG),
+      lengthMeters: Math.round(refinedL * 1000) / 1000,
+      massGrams: snappedMass,
+      frequencyHz: freq,
       loops: desiredP,
     };
   }
 
-  // Finally choose a comfortable mid-range length and solve mass for it
-  const bestL = desiredP <= 2 ? 1.25 : 0.95;
-  const reqV2 = (modeFactor * FIXED_FORK_HZ * bestL) / desiredP;
-  const bestMassG = Math.max(
-    MIN_MASS_G,
-    Math.min(MAX_MASS_G, Math.round((material.linearDensityKgPerM * reqV2 * reqV2 * 1000) / GRAVITY))
-  );
-  const finalV = Math.sqrt(((bestMassG / 1000) * GRAVITY) / material.linearDensityKgPerM);
+  // 4. For high/low loop extremes outside mass bounds at the current frequency,
+  //    tune fork frequency within [MIN_FORK_HZ, MAX_FORK_HZ] so exact resonance is guaranteed.
+  const clampedMass = Math.max(MIN_MASS_G, Math.min(MAX_MASS_G, Math.round(rawMass2)));
+  const clampedV = Math.sqrt(((clampedMass / 1000) * GRAVITY) / material.linearDensityKgPerM);
+  const anchorL = rawMass2 < MIN_MASS_G ? MAX_LENGTH_M : MIN_LENGTH_M;
+  const requiredFreq = (desiredP * clampedV) / (modeFactor * anchorL);
+  const solvedFreq = Math.max(MIN_FORK_HZ, Math.min(MAX_FORK_HZ, Math.round(requiredFreq)));
   const finalL = Math.max(
     MIN_LENGTH_M,
-    Math.min(MAX_LENGTH_M, (desiredP * finalV) / (modeFactor * FIXED_FORK_HZ))
+    Math.min(MAX_LENGTH_M, (desiredP * clampedV) / (modeFactor * solvedFreq))
   );
 
   return {
     lengthMeters: Math.round(finalL * 1000) / 1000,
-    massGrams: bestMassG,
+    massGrams: clampedMass,
+    frequencyHz: solvedFreq,
     loops: desiredP,
   };
 }
@@ -270,6 +311,7 @@ export const DEFAULT_PARAMS: MeldeParams = {
   mode: 'transverse',
   lengthMeters: 1.01,
   massGrams: 50,
+  frequencyHz: DEFAULT_FORK_HZ,
   materialId: 'cotton',
   supplyVoltage: 8,
 };

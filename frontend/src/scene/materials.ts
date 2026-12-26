@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  createAimBoardTexture,
   createBraidedThreadTexture,
   createBrassPlaqueTexture,
   createBrushedMetalTexture,
@@ -35,6 +36,7 @@ export interface LabMaterials {
   ledOn: THREE.MeshStandardMaterial;
   meterWood: THREE.MeshStandardMaterial;
   forkPlaque: THREE.MeshStandardMaterial;
+  aimBoard: THREE.MeshStandardMaterial;
   wallTrackAlum: THREE.MeshStandardMaterial;
   threadMat: THREE.MeshStandardMaterial;
   threadGlowMat: THREE.MeshBasicMaterial;
@@ -53,7 +55,8 @@ export function createLabMaterials(maxAnisotropy: number): LabMaterials {
   const floorTex = createLabFloorTexture(maxAnisotropy);
   const faceplateTex = createPowerSupplyFaceplateTexture(maxAnisotropy);
   const meterTex = createMeterStickTexture(maxAnisotropy);
-  const plaqueTex = createBrassPlaqueTexture('f₀ = 60 Hz', 'NATURAL FORK', maxAnisotropy);
+  const plaqueTex = createBrassPlaqueTexture('f = 60 Hz', 'TUNING FORK', maxAnisotropy);
+  const aimBoardTex = createAimBoardTexture(maxAnisotropy);
   const threadTex = createBraidedThreadTexture(maxAnisotropy);
   const shadowTex = createContactShadowTexture();
 
@@ -68,6 +71,7 @@ export function createLabMaterials(maxAnisotropy: number): LabMaterials {
     faceplateTex,
     meterTex,
     plaqueTex,
+    aimBoardTex,
     threadTex,
     shadowTex,
   ];
@@ -225,6 +229,13 @@ export function createLabMaterials(maxAnisotropy: number): LabMaterials {
     metalness: 0.65,
   });
 
+  const aimBoard = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: aimBoardTex,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+
   const wallTrackAlum = new THREE.MeshStandardMaterial({
     color: 0x94a3b8,
     bumpMap: brushed,
@@ -304,6 +315,7 @@ export function createLabMaterials(maxAnisotropy: number): LabMaterials {
     ledOn,
     meterWood,
     forkPlaque,
+    aimBoard,
     wallTrackAlum,
     threadMat,
     threadGlowMat,
@@ -336,6 +348,7 @@ export function createLabMaterials(maxAnisotropy: number): LabMaterials {
     ledOn,
     meterWood,
     forkPlaque,
+    aimBoard,
     wallTrackAlum,
     threadMat,
     threadGlowMat,

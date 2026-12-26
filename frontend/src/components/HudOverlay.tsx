@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import {
   CameraPresetId,
-  FIXED_FORK_HZ,
+  EXPERIMENT_AIM,
+  MAX_FORK_HZ,
   MAX_LENGTH_M,
   MAX_MASS_G,
+  MIN_FORK_HZ,
   MIN_LENGTH_M,
   MIN_MASS_G,
   MeldeMetrics,
@@ -34,6 +36,7 @@ interface HudOverlayProps {
   onSetMode: (mode: MeldeMode) => void;
   onSetLength: (lengthM: number) => void;
   onSetMass: (massG: number) => void;
+  onSetFrequency: (hz: number) => void;
   onSetMaterial: (id: ThreadMaterialId) => void;
   onSetVoltage: (v: number) => void;
   onToggleScale: () => void;
@@ -62,6 +65,7 @@ export function HudOverlay({
   onSetMode,
   onSetLength,
   onSetMass,
+  onSetFrequency,
   onSetMaterial,
   onSetVoltage,
   onToggleScale,
@@ -76,17 +80,20 @@ export function HudOverlay({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
-      {/* Top Row: Minimal Title (Left) + Compact Live Lab Readings (Right) */}
+      {/* Top Row: Minimal Title + Aim (Left) and Compact Live Lab Readings (Right) */}
       <div className="flex items-start justify-between gap-4">
-        <header className="pointer-events-auto select-none">
+        <header className="pointer-events-auto max-w-[308px] select-none">
           <h1 className="font-display text-lg font-semibold tracking-tight text-slate-50 sm:text-xl">
             Melde&apos;s Experiment
           </h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-300/90">
             <span>{params.mode === 'transverse' ? 'Transverse · Vertical Fork' : 'Longitudinal · Horizontal Fork'}</span>
             <span aria-hidden="true" className="text-slate-500">·</span>
-            <span className="font-mono-num text-amber-300">f₀ = {FIXED_FORK_HZ} Hz (fixed)</span>
+            <span className="font-mono-num text-amber-300">f = {Math.round(params.frequencyHz)} Hz</span>
           </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-slate-300/85">
+            <span className="font-semibold text-amber-300/95">Aim:</span> {EXPERIMENT_AIM}
+          </p>
           {caliperReadout && (
             <div className="mt-2 inline-block rounded-md border border-sky-400/35 bg-[#0b1017]/90 px-2.5 py-1 font-mono-num text-xs text-sky-200">
               {caliperReadout}
@@ -172,10 +179,10 @@ export function HudOverlay({
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               Auto-tune to nearest loop
             </button>
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] text-slate-400">Snap p:</span>
-              <div className="flex items-center gap-1" role="group" aria-label="Target loop count">
-                {[1, 2, 3, 4, 5].map((p) => {
+            <div className="flex items-start justify-between gap-2">
+              <span className="pt-1 text-[11px] text-slate-400 shrink-0">Snap p:</span>
+              <div className="grid grid-cols-5 gap-1" role="group" aria-label="Target loop count">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((p) => {
                   const active = params.powerOn && metrics.isResonance && metrics.nearestLoops === p;
                   return (
                     <button
@@ -184,7 +191,7 @@ export function HudOverlay({
                       onClick={() => onAutoTune(p)}
                       aria-label={`Snap to ${p} ${p === 1 ? 'loop' : 'loops'}`}
                       aria-pressed={active}
-                      className={`font-mono-num h-6 w-7 cursor-pointer rounded text-xs font-medium transition-colors ${
+                      className={`font-mono-num h-6 w-8 cursor-pointer rounded text-xs font-medium transition-colors ${
                         active
                           ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
                           : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white'
@@ -220,9 +227,9 @@ export function HudOverlay({
         {dockOpen && (
           <section
             aria-label="Experiment Controls"
-            className="pointer-events-auto w-full max-w-[1060px] rounded-xl border border-white/12 bg-[#0b1017]/90 px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.52)]"
+            className="pointer-events-auto w-full max-w-[1220px] rounded-xl border border-white/12 bg-[#0b1017]/90 px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.52)]"
           >
-            {/* Primary Row: Power, Mode, Length L, Mass M, Material */}
+            {/* Primary Row: Power, Mode, Length L, Mass M, Frequency f, Material */}
             <div className="dock-scroll flex flex-wrap items-center justify-between gap-x-4 gap-y-3 overflow-x-auto lg:flex-nowrap">
               {/* Power Toggle */}
               <button
@@ -331,6 +338,28 @@ export function HudOverlay({
                 />
               </div>
 
+              {/* Variable Tuning Fork Frequency f Slider */}
+              <div className="flex min-w-[158px] flex-1 flex-col gap-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <label htmlFor="frequency-slider" className="text-slate-300">
+                    Frequency f
+                  </label>
+                  <span className="font-mono-num text-amber-300">
+                    {Math.round(params.frequencyHz)} Hz
+                  </span>
+                </div>
+                <input
+                  id="frequency-slider"
+                  type="range"
+                  className="lab-slider"
+                  min={MIN_FORK_HZ}
+                  max={MAX_FORK_HZ}
+                  step={1}
+                  value={params.frequencyHz}
+                  onChange={(e) => onSetFrequency(parseInt(e.target.value, 10))}
+                />
+              </div>
+
               {/* Thread Linear Mass Density Material Selector */}
               <div className="flex shrink-0 flex-col gap-1">
                 <label htmlFor="material-select" className="text-[11px] text-slate-300">
@@ -372,7 +401,7 @@ export function HudOverlay({
                   3D Meter Scale
                 </button>
 
-                {/* DC Supply Voltage selector (amplitude only; fork f₀ stays fixed at 60 Hz) */}
+                {/* DC Supply Voltage selector (adjusts vibration amplitude) */}
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] text-slate-400">DC Supply:</span>
                   {[4, 6, 8, 10, 12].map((v) => (

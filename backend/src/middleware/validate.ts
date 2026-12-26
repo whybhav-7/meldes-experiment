@@ -1,8 +1,12 @@
 import {
   DEFAULT_PARAMS,
+  MAX_FORK_HZ,
   MAX_LENGTH_M,
+  MAX_LOOPS,
   MAX_MASS_G,
+  MIN_FORK_HZ,
   MIN_LENGTH_M,
+  MIN_LOOPS,
   MIN_MASS_G,
   THREAD_MATERIALS,
   type MeldeMode,
@@ -59,6 +63,15 @@ export function validateMeldeParams(body: unknown): ValidationResult<MeldeParams
     };
   }
 
+  const freqNum =
+    raw.frequencyHz === undefined ? DEFAULT_PARAMS.frequencyHz : asFiniteNumber(raw.frequencyHz);
+  if (freqNum === null || freqNum < MIN_FORK_HZ || freqNum > MAX_FORK_HZ) {
+    return {
+      ok: false,
+      error: `frequencyHz must be a number between ${MIN_FORK_HZ} and ${MAX_FORK_HZ}.`,
+    };
+  }
+
   const materialId = raw.materialId === undefined ? DEFAULT_PARAMS.materialId : raw.materialId;
   if (typeof materialId !== 'string' || !VALID_MATERIALS.has(materialId as ThreadMaterialId)) {
     return { ok: false, error: 'materialId must be "cotton", "silk", or "nylon".' };
@@ -79,6 +92,7 @@ export function validateMeldeParams(body: unknown): ValidationResult<MeldeParams
       mode: mode as MeldeMode,
       lengthMeters: lengthNum,
       massGrams: Math.round(massNum),
+      frequencyHz: Math.round(freqNum),
       materialId: materialId as ThreadMaterialId,
       supplyVoltage: voltageNum,
     },
@@ -90,8 +104,8 @@ export function validateTargetLoops(value: unknown): ValidationResult<number | u
     return { ok: true, value: undefined };
   }
   const num = asFiniteNumber(value);
-  if (num === null || !Number.isInteger(num) || num < 1 || num > 6) {
-    return { ok: false, error: 'targetLoops must be an integer between 1 and 6.' };
+  if (num === null || !Number.isInteger(num) || num < MIN_LOOPS || num > MAX_LOOPS) {
+    return { ok: false, error: `targetLoops must be an integer between ${MIN_LOOPS} and ${MAX_LOOPS}.` };
   }
   return { ok: true, value: num };
 }

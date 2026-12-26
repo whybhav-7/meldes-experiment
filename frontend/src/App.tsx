@@ -62,6 +62,7 @@ export default function App() {
     document.body.dataset.loops = String(metrics.nearestLoops);
     document.body.dataset.length = params.lengthMeters.toFixed(3);
     document.body.dataset.mass = String(params.massGrams);
+    document.body.dataset.frequency = String(Math.round(params.frequencyHz));
     document.body.dataset.scale = showScale ? 'on' : 'off';
     document.body.dataset.camera = cameraPreset;
   }, [params, metrics, showScale, cameraPreset]);
@@ -94,6 +95,10 @@ export default function App() {
     setParams((p) => ({ ...p, massGrams }));
   }, []);
 
+  const handleSetFrequency = useCallback((frequencyHz: number) => {
+    setParams((p) => ({ ...p, frequencyHz }));
+  }, []);
+
   const handleSetMaterial = useCallback((materialId: ThreadMaterialId) => {
     setParams((p) => ({ ...p, materialId }));
   }, []);
@@ -123,6 +128,7 @@ export default function App() {
       powerOn: true,
       lengthMeters: localSol.lengthMeters,
       massGrams: localSol.massGrams,
+      frequencyHz: localSol.frequencyHz,
     }));
 
     // Verify with the backend solver API when connected
@@ -137,6 +143,7 @@ export default function App() {
           powerOn: true,
           lengthMeters: remote.solution.lengthMeters,
           massGrams: remote.solution.massGrams,
+          frequencyHz: remote.solution.frequencyHz ?? p.frequencyHz,
         };
       });
     });
@@ -166,6 +173,7 @@ export default function App() {
         onSetMode={handleSetMode}
         onSetLength={handleSetLength}
         onSetMass={handleSetMass}
+        onSetFrequency={handleSetFrequency}
         onSetMaterial={handleSetMaterial}
         onSetVoltage={handleSetVoltage}
         onToggleScale={handleToggleScale}

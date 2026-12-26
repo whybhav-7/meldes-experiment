@@ -26,18 +26,18 @@ import {
   buildWeightHanger,
 } from './apparatus';
 import { LabMaterials, createLabMaterials } from './materials';
-import { createLabelSprite } from './textures';
+import { createLabelSprite, updateBrassPlaqueTexture } from './textures';
 
 export interface SceneCallbacks {
   onCaliperReadout?: (text: string | null) => void;
 }
 
-const WAVE_SEGMENTS = 140;
+const WAVE_SEGMENTS = 200;
 const ARC_SEGMENTS = 14;
 const TOTAL_STRING_POINTS = WAVE_SEGMENTS + 1 + ARC_SEGMENTS + 2;
 
 const CAMERA_PRESETS: Record<CameraPresetId, { pos: [number, number, number]; target: [number, number, number] }> = {
-  bench: { pos: [0.22, 0.94, 3.24], target: [0.16, 0.1, -0.05] },
+  bench: { pos: [0.3, 0.96, 3.42], target: [0.22, 0.14, -0.05] },
   side: { pos: [0.58, 0.88, 1.88], target: [0.58, 0.44, -0.04] },
   fork: { pos: [-0.12, 0.62, 1.12], target: [0.06, 0.34, -0.02] },
   pulley: { pos: [1.82, 0.14, 1.46], target: [1.14, -0.14, 0.0] },
@@ -358,10 +358,10 @@ export class MeldeSceneController {
     this.stringWrapLine.renderOrder = 6;
     this.scene.add(this.stringWrapLine);
 
-    // Pre-allocate Node & Antinode marker pools (supports up to 6 loops -> 7 nodes)
+    // Pre-allocate Node & Antinode marker pools (supports up to 10 loops -> 11 nodes)
     const nodeGeo = new THREE.SphereGeometry(0.0115, 16, 16);
     const antiGeo = new THREE.OctahedronGeometry(0.0085, 0);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 11; i++) {
       const s = new THREE.Mesh(nodeGeo, this.materials.nodeRed);
       s.visible = false;
       s.renderOrder = 10;
@@ -372,15 +372,15 @@ export class MeldeSceneController {
         bg: 'rgba(15, 23, 42, 0.92)',
         fg: '#fecaca',
         border: 'rgba(239, 68, 68, 0.88)',
-        fontSize: 28,
-        scaleY: 0.048,
+        fontSize: 36,
+        scaleY: 0.052,
       });
       sp.visible = false;
       this.scene.add(sp);
       this.nodeSprites.push(sp);
     }
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       const a = new THREE.Mesh(antiGeo, this.materials.antinodeCyan);
       a.visible = false;
       a.renderOrder = 9;
@@ -438,13 +438,23 @@ export class MeldeSceneController {
     const modeChanged = next.mode !== this.params.mode;
     const matChanged = next.materialId !== this.params.materialId;
     const massChanged = next.massGrams !== this.params.massGrams;
+    const freqChanged = next.frequencyHz !== this.params.frequencyHz;
+    const lengthChanged = next.lengthMeters !== this.params.lengthMeters;
 
     this.params = { ...next };
     this.metrics = computeMeldeMetrics(this.params);
 
-    if (modeChanged || next.lengthMeters !== this.params.lengthMeters) {
+    if (modeChanged || lengthChanged || freqChanged) {
       this.customCaliperCm.clear();
       this.callbacks.onCaliperReadout?.(null);
+    }
+
+    if (freqChanged) {
+      updateBrassPlaqueTexture(
+        this.materials.forkPlaque.map,
+        `f = ${Math.round(this.metrics.frequencyHz)} Hz`,
+        'TUNING FORK'
+      );
     }
 
     if (matChanged) {
@@ -709,6 +719,11 @@ export class MeldeSceneController {
     const antis = this.metrics.antinodePositionsCm;
 
     // Nodes: show all clean nodes on resonance; show only N0 and End pulley node when off-resonance/off
+    const denseLoops = isRes && nodes.length > 7; // p >= 7
+    const nodeScaleY = denseLoops ? 0.046 : 0.052;
+    const antiScaleY = denseLoops ? 0.036 : 0.042;
+    const aspect = 256 / 84;
+
     for (let i = 0; i < this.nodeSpheres.length; i++) {
       const s = this.nodeSpheres[i];
       const sp = this.nodeSprites[i];
@@ -726,9 +741,12 @@ export class MeldeSceneController {
       const wx = startX + posCm / 100;
       s.visible = true;
       s.position.set(wx, y0, 0);
+      s.scale.setScalar(denseLoops ? 0.82 : 1);
 
       sp.visible = true;
-      sp.position.set(wx, y0 + 0.076, 0);
+      sp.scale.set(nodeScaleY * aspect, nodeScaleY, 1);
+      const staggerY = denseLoops && i % 2 === 1 ? 0.122 : 0.072;
+      sp.position.set(wx, y0 + staggerY, 0);
       const text = isRes ? `N${i}` : i === 0 ? 'N0' : 'END';
       sp.userData.updateLabel(text, isRes ? 'rgba(239, 68, 68, 0.9)' : 'rgba(245, 158, 11, 0.7)');
     }
@@ -744,14 +762,21 @@ export class MeldeSceneController {
       }
       const wx = startX + antis[i] / 100;
       a.visible = true;
+      a.scale.setScalar(denseLoops ? 0.74 : 1);
       a.position.set(wx, y0 + (this.modeBlend > 0.5 ? 0.056 : 0.036), this.modeBlend < 0.5 ? 0.036 : 0);
 
-      asp.visible = true;
-      asp.position.set(wx, y0 - 0.038, 0.026);
-      asp.userData.updateLabel(`A${i + 1}`);
+      // For very dense loop counts (p >= 8), keep every antinode diamond visible
+      // and hide alternating A labels so the wave stays crystal clear.
+      const showAntiLabel = !isRes || antis.length <= 7 || i % 2 === 0;
+      asp.visible = showAntiLabel;
+      if (showAntiLabel) {
+        asp.scale.set(antiScaleY * aspect, antiScaleY, 1);
+        asp.position.set(wx, y0 - 0.038, 0.026);
+        asp.userData.updateLabel(`A${i + 1}`);
+      }
     }
 
-    // Meter stick sliding node caliper pointers
+    // Meter stick sliding node caliper pointers (always draggable; stagger labels when dense)
     for (let i = 0; i < this.scaleRig.calipers.length; i++) {
       const cal = this.scaleRig.calipers[i];
       if (!this.showScale || i >= (isRes ? nodes.length : 2)) {
@@ -763,10 +788,25 @@ export class MeldeSceneController {
       cal.positionCm = cm;
       cal.group.visible = true;
       cal.group.position.set(cm / 100, 0, 0);
-      cal.label.userData.updateLabel(
-        isRes ? `N${i} · ${cm.toFixed(1)} cm` : `${cm.toFixed(1)} cm`,
-        cal.isDragging ? 'rgba(56, 189, 248, 0.95)' : 'rgba(248, 113, 113, 0.85)'
-      );
+
+      const compactCalLabel = isRes && nodes.length > 6;
+      const showCalLabel =
+        cal.isDragging || !compactCalLabel || i === 0 || i === nodes.length - 1 || i % 2 === 0;
+      cal.label.visible = showCalLabel;
+      if (showCalLabel) {
+        const calScaleY = compactCalLabel ? 0.044 : 0.05;
+        cal.label.scale.set(calScaleY * aspect, calScaleY, 1);
+        cal.label.position.y =
+          compactCalLabel && i % 2 === 0 && i !== 0 ? -0.094 : -0.068;
+        cal.label.userData.updateLabel(
+          isRes
+            ? compactCalLabel && !cal.isDragging
+              ? `${cm.toFixed(0)} cm`
+              : `N${i} · ${cm.toFixed(1)} cm`
+            : `${cm.toFixed(1)} cm`,
+          cal.isDragging ? 'rgba(56, 189, 248, 0.95)' : 'rgba(248, 113, 113, 0.85)'
+        );
+      }
     }
 
     // Loop length L/p dimension bracket between N0 and N1
@@ -776,12 +816,12 @@ export class MeldeSceneController {
       const spanM = (nodes[1] - nodes[0]) / 100;
       const attr = this.scaleRig.loopBracketLine.geometry.attributes.position as THREE.BufferAttribute;
       attr.setXYZ(0, 0, -0.05, 0.02);
-      attr.setXYZ(1, 0, -0.105, 0.02);
-      attr.setXYZ(2, spanM, -0.105, 0.02);
+      attr.setXYZ(1, 0, -0.145, 0.02);
+      attr.setXYZ(2, spanM, -0.145, 0.02);
       attr.setXYZ(3, spanM, -0.05, 0.02);
       attr.needsUpdate = true;
 
-      this.scaleRig.loopBracketLabel.position.set(spanM / 2, -0.145, 0.026);
+      this.scaleRig.loopBracketLabel.position.set(Math.max(spanM / 2, 0.085), -0.185, 0.026);
       this.scaleRig.loopBracketLabel.userData.updateLabel(`L/p = ${this.metrics.loopLengthCm.toFixed(1)} cm`);
     }
   }
@@ -836,9 +876,10 @@ export class MeldeSceneController {
     this.currentForkX = THREE.MathUtils.damp(this.currentForkX, targetForkX, 8.5, dt);
     if (Math.abs(this.currentForkX - targetForkX) < 0.0008) this.currentForkX = targetForkX;
 
-    // Advance smooth stroboscopic visual wave phase (natural 60 Hz visualized cleanly without aliasing!)
+    // Advance smooth stroboscopic visual wave phase scaled subtly by fork frequency
     if (this.params.powerOn) {
-      this.wavePhase += dt * 13.5;
+      const freqRate = Math.min(1.55, Math.max(0.75, Math.sqrt(this.metrics.frequencyHz / 60)));
+      this.wavePhase += dt * 13.5 * freqRate;
     }
 
     this.syncKinematicsAndWires(false);

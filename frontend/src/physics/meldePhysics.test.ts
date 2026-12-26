@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_FORK_HZ,
   DEFAULT_PARAMS,
-  FIXED_FORK_HZ,
   HANGER_MASS_G,
+  MAX_FORK_HZ,
+  MIN_FORK_HZ,
   computeMeldeMetrics,
   computeTensionN,
   decomposeSlottedWeights,
@@ -16,12 +18,17 @@ test('tension follows T = M * 9.81', () => {
   assert.ok(Math.abs(computeTensionN(50) - 0.4905) < 1e-6);
 });
 
-test('fork natural frequency is fixed at 60 Hz', () => {
-  const m1 = computeMeldeMetrics(DEFAULT_PARAMS);
-  const m2 = computeMeldeMetrics({ ...DEFAULT_PARAMS, mode: 'longitudinal', massGrams: 120 });
-  assert.equal(m1.frequencyHz, FIXED_FORK_HZ);
-  assert.equal(m2.frequencyHz, FIXED_FORK_HZ);
-  assert.equal(FIXED_FORK_HZ, 60);
+test('fork frequency is variable and scales loop count proportionally', () => {
+  const mBase = computeMeldeMetrics({ ...DEFAULT_PARAMS, frequencyHz: DEFAULT_FORK_HZ });
+  const mDouble = computeMeldeMetrics({ ...DEFAULT_PARAMS, frequencyHz: DEFAULT_FORK_HZ * 2 });
+  const mClampedLow = computeMeldeMetrics({ ...DEFAULT_PARAMS, frequencyHz: 5 });
+  const mClampedHigh = computeMeldeMetrics({ ...DEFAULT_PARAMS, frequencyHz: 500 });
+
+  assert.equal(mBase.frequencyHz, 60);
+  assert.equal(mDouble.frequencyHz, 120);
+  assert.ok(Math.abs(mDouble.exactLoops - mBase.exactLoops * 2) < 1e-6);
+  assert.equal(mClampedLow.frequencyHz, MIN_FORK_HZ);
+  assert.equal(mClampedHigh.frequencyHz, MAX_FORK_HZ);
 });
 
 test('default transverse state lands cleanly on 3-loop resonance', () => {
@@ -56,22 +63,26 @@ test('evaluateWaveSample pins endpoints to zero and freezes when powered off', (
   assert.ok(Math.abs(anti.displacement) > 0.03);
 });
 
-test('solveResonance hits requested loop counts in both modes', () => {
-  for (const mode of ['transverse', 'longitudinal'] as const) {
-    for (const target of [1, 2, 3, 4]) {
-      const sol = solveResonance({ ...DEFAULT_PARAMS, mode }, target);
-      const metrics = computeMeldeMetrics({
-        ...DEFAULT_PARAMS,
-        mode,
-        lengthMeters: sol.lengthMeters,
-        massGrams: sol.massGrams,
-      });
-      assert.equal(
-        metrics.isResonance,
-        true,
-        `Expected resonance for ${mode} p=${target}, got exact=${metrics.exactLoops}`
-      );
-      assert.equal(metrics.nearestLoops, target);
+test('solveResonance hits every loop count 1..10 across all materials and both modes', () => {
+  for (const materialId of ['cotton', 'silk', 'nylon'] as const) {
+    for (const mode of ['transverse', 'longitudinal'] as const) {
+      for (const target of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+        const sol = solveResonance({ ...DEFAULT_PARAMS, materialId, mode }, target);
+        const metrics = computeMeldeMetrics({
+          ...DEFAULT_PARAMS,
+          materialId,
+          mode,
+          lengthMeters: sol.lengthMeters,
+          massGrams: sol.massGrams,
+          frequencyHz: sol.frequencyHz,
+        });
+        assert.equal(
+          metrics.isResonance,
+          true,
+          `Expected resonance for ${materialId} ${mode} p=${target}, got exact=${metrics.exactLoops}`
+        );
+        assert.equal(metrics.nearestLoops, target);
+      }
     }
   }
 });

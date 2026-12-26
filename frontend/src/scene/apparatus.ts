@@ -204,6 +204,40 @@ export function buildLabEnvironment(materials: LabMaterials): LabEnvironmentRig 
 
   group.add(wallCarriage);
 
+  // Framed university laboratory slate board displaying the Aim of the Experiment
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(0.18, 0.99, LAB.WALL_Z + 0.022);
+  const boardW = 1.62;
+  const boardH = 0.405;
+  const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), materials.aimBoard);
+  boardFace.position.z = 0.016;
+  boardGroup.add(boardFace);
+
+  // Warm oak frame around the slate board
+  const frameT = 0.026;
+  const frameD = 0.032;
+  const topFrame = new THREE.Mesh(new THREE.BoxGeometry(boardW + frameT * 2, frameT, frameD), materials.woodApron);
+  topFrame.position.set(0, boardH / 2 + frameT / 2, 0.004);
+  topFrame.castShadow = true;
+  boardGroup.add(topFrame);
+  const botFrame = topFrame.clone();
+  botFrame.position.y = -boardH / 2 - frameT / 2;
+  boardGroup.add(botFrame);
+
+  const leftFrame = new THREE.Mesh(new THREE.BoxGeometry(frameT, boardH, frameD), materials.woodApron);
+  leftFrame.position.set(-boardW / 2 - frameT / 2, 0, 0.004);
+  boardGroup.add(leftFrame);
+  const rightFrame = leftFrame.clone();
+  rightFrame.position.x = boardW / 2 + frameT / 2;
+  boardGroup.add(rightFrame);
+
+  // Chalk ledge accent under the framed board
+  const chalkLedge = new THREE.Mesh(new THREE.BoxGeometry(boardW * 0.72, 0.012, 0.044), materials.brass);
+  chalkLedge.position.set(0, -boardH / 2 - frameT + 0.006, 0.022);
+  boardGroup.add(chalkLedge);
+
+  group.add(boardGroup);
+
   return { group, wallCarriage, wallHeightBar, wallMountAnchorEye };
 }
 
@@ -429,7 +463,7 @@ export function buildTuningForkAssembly(materials: LabMaterials): TuningForkRig 
   plinth.castShadow = true;
   carriage.add(plinth);
 
-  // Engraved brass nameplate confirming FIXED natural frequency f₀ = 60 Hz
+  // Engraved brass nameplate displaying live tuning fork frequency f
   const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.04), materials.forkPlaque);
   plaque.position.set(-0.08, 0.036, 0.1112);
   carriage.add(plaque);
@@ -903,12 +937,12 @@ export function buildMeterScale(materials: LabMaterials): MeterScaleRig {
     supportArms.push(arm);
   }
 
-  // Pool of 7 draggable/snappable node caliper pointers (N0..N6)
+  // Pool of 11 draggable/snappable node caliper pointers (N0..N10)
   const calipers: CaliperPointer[] = [];
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const pointerLineMat = new THREE.LineBasicMaterial({ color: 0xf87171 });
 
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 11; i++) {
     const cGroup = new THREE.Group();
     // Brass saddle riding over the meter stick
     const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.016, stickH + 0.014, stickD + 0.012), materials.caliperBrass);
@@ -938,8 +972,8 @@ export function buildMeterScale(materials: LabMaterials): MeterScaleRig {
       bg: 'rgba(15, 23, 42, 0.94)',
       fg: '#f8fafc',
       border: 'rgba(248, 113, 113, 0.85)',
-      fontSize: 24,
-      scaleY: 0.048,
+      fontSize: 30,
+      scaleY: 0.052,
     });
     label.position.set(0, -stickH / 2 - 0.036, 0.024);
     cGroup.add(label);
@@ -972,8 +1006,8 @@ export function buildMeterScale(materials: LabMaterials): MeterScaleRig {
     bg: 'rgba(15, 23, 42, 0.94)',
     fg: '#fde68a',
     border: 'rgba(251, 191, 36, 0.9)',
-    fontSize: 24,
-    scaleY: 0.048,
+    fontSize: 28,
+    scaleY: 0.052,
   });
   loopBracketLabel.position.set(0.15, -0.125, 0.028);
   loopBracketGroup.add(loopBracketLabel);

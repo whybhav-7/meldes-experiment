@@ -490,8 +490,11 @@ export function createMeterStickTexture(maxAnisotropy: number): THREE.CanvasText
   return tex;
 }
 
-export function createBrassPlaqueTexture(text: string, subText: string, maxAnisotropy: number): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512, 192);
+function drawBrassPlaque(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  subText: string
+): void {
   const grad = ctx.createLinearGradient(0, 0, 512, 192);
   grad.addColorStop(0, '#c89e47');
   grad.addColorStop(0.5, '#e2bf6a');
@@ -511,6 +514,112 @@ export function createBrassPlaqueTexture(text: string, subText: string, maxAniso
 
   ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(subText, 256, 138);
+}
+
+export function createBrassPlaqueTexture(
+  text: string,
+  subText: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(512, 192);
+  drawBrassPlaque(ctx, text, subText);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.userData.lastText = text;
+  tex.userData.lastSubText = subText;
+  return tex;
+}
+
+export function updateBrassPlaqueTexture(
+  tex: THREE.Texture | null | undefined,
+  text: string,
+  subText: string
+): void {
+  if (!(tex instanceof THREE.CanvasTexture)) return;
+  if (tex.userData.lastText === text && tex.userData.lastSubText === subText) return;
+  const canvas = tex.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  drawBrassPlaque(ctx, text, subText);
+  tex.userData.lastText = text;
+  tex.userData.lastSubText = subText;
+  tex.needsUpdate = true;
+}
+
+export function createAimBoardTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1536;
+  const h = 384;
+  const [canvas, ctx] = createCanvas(w, h);
+  const rand = mulberry32(31415);
+
+  // Dark university laboratory slate-chalkboard surface
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#16242c');
+  bg.addColorStop(0.5, '#121f26');
+  bg.addColorStop(1, '#0e191f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle chalk dust texture for authentic realism
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const a = 0.015 + rand() * 0.03;
+    ctx.fillStyle = `rgba(226,232,240,${a})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Fine chalk inner border
+  ctx.strokeStyle = 'rgba(251,191,36,0.34)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, w - 40, h - 40);
+
+  // Header label
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 34px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MELDE\u2019S EXPERIMENT  \u00b7  AIM', w / 2, 74);
+
+  // Subtle horizontal divider rule
+  ctx.strokeStyle = 'rgba(251,191,36,0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(220, 108);
+  ctx.lineTo(w - 220, 108);
+  ctx.stroke();
+
+  // Aim statement
+  ctx.fillStyle = '#f1f5f9';
+  ctx.font = '600 40px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(
+    'To determine the frequency of an electrically maintained tuning fork',
+    w / 2,
+    170
+  );
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '500 38px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(
+    'using transverse and longitudinal standing waves (1\u201310 loops).',
+    w / 2,
+    228
+  );
+
+  // Bottom formula reference strip
+  ctx.fillStyle = 'rgba(15,23,42,0.52)';
+  ctx.fillRect(160, 276, w - 320, 62);
+  ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(160, 276, w - 320, 62);
+
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '600 28px "IBM Plex Mono", monospace';
+  ctx.fillText(
+    'Transverse:  f = (p / 2L) \u221a(T / \u03bc)       |       Longitudinal:  f = (p / L) \u221a(T / \u03bc)',
+    w / 2,
+    308
+  );
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -2,13 +2,18 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import { createCorsMiddleware } from './config/cors.js';
 import { validateMeldeParams, validateTargetLoops } from './middleware/validate.js';
 import {
+  DEFAULT_FORK_HZ,
   DEFAULT_PARAMS,
-  FIXED_FORK_HZ,
+  EXPERIMENT_AIM,
   GRAVITY,
   HANGER_MASS_G,
+  MAX_FORK_HZ,
   MAX_LENGTH_M,
+  MAX_LOOPS,
   MAX_MASS_G,
+  MIN_FORK_HZ,
   MIN_LENGTH_M,
+  MIN_LOOPS,
   MIN_MASS_G,
   THREAD_MATERIALS,
   computeMeldeMetrics,
@@ -36,17 +41,22 @@ export function createApiRouter() {
     });
   });
 
-  // Authoritative lab apparatus constants & fixed fork frequency
+  // Authoritative lab apparatus constants, aim, and variable frequency / loop bounds
   router.get('/config', (_req: Request, res: Response) => {
     res.json({
+      aim: EXPERIMENT_AIM,
       gravity: GRAVITY,
-      fixedForkHz: FIXED_FORK_HZ,
+      defaultForkHz: DEFAULT_FORK_HZ,
       bounds: {
         minLengthMeters: MIN_LENGTH_M,
         maxLengthMeters: MAX_LENGTH_M,
         minMassGrams: MIN_MASS_G,
         maxMassGrams: MAX_MASS_G,
         hangerMassGrams: HANGER_MASS_G,
+        minFrequencyHz: MIN_FORK_HZ,
+        maxFrequencyHz: MAX_FORK_HZ,
+        minLoops: MIN_LOOPS,
+        maxLoops: MAX_LOOPS,
       },
       materials: THREAD_MATERIALS,
       defaults: DEFAULT_PARAMS,
@@ -66,7 +76,7 @@ export function createApiRouter() {
     res.json({ params: parsed.value, metrics, weights });
   });
 
-  // Auto-tune solver returning exact resonant length & hanging mass
+  // Auto-tune solver returning exact resonant length, hanging mass, and fork frequency
   router.post('/auto-tune', (req: Request, res: Response) => {
     const parsed = validateMeldeParams(req.body);
     if (!parsed.ok) {
@@ -88,6 +98,7 @@ export function createApiRouter() {
       powerOn: true,
       lengthMeters: solution.lengthMeters,
       massGrams: solution.massGrams,
+      frequencyHz: solution.frequencyHz,
     };
     const metrics = computeMeldeMetrics(tunedParams);
 
