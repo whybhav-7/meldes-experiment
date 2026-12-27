@@ -17,7 +17,7 @@ server.ts        Local full-stack wrapper for the workspace preview (port 3000)
 2. On [Render](https://render.com/), create a **New Web Service** (or click **Blueprints** to use `render.yaml`).
 3. Use these settings:
    - **Root Directory**: `backend`
-   - **Build Command**: `npm install && npm run build`
+   - **Build Command**: `npm install --include=dev && npm run build`
    - **Start Command**: `npm start`
    - **Health Check Path**: `/api/health`
 4. Add environment variables in Render:
